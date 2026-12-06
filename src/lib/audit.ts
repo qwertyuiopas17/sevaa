@@ -1,3 +1,4 @@
+import { HALO_LIMIT, MATCH_LIMIT, runAttack } from './attack'
 import { findIds, maskValue } from './pii'
 import type { Method, Sample } from './types'
 
@@ -21,6 +22,10 @@ export function computeAudit(sample: Sample, method: Method): Audit {
 
   const n = prints.length
   const fill = method === 'fill'
+  // Real attack on one synthetic print, rendered as pixels with the same seed as the first print on the page.
+  const atk = runAttack(prints[0]?.seed ?? 11)
+  const matchNow = fill ? atk.filled : atk.blurred
+  const matchAttacked = fill ? atk.filledRestored : atk.blurredRestored
   const checks: Check[] = [
     {
       id: 'redetect',
@@ -41,18 +46,30 @@ export function computeAudit(sample: Sample, method: Method): Audit {
     {
       id: 'match',
       name: 'Match against original print',
-      tool: 'SourceAFIS · threshold 40',
-      status: fill ? 'pass' : 'warn',
-      detail: fill ? 'Max similarity 2.4' : 'Max similarity 27.5. Under threshold, looks safe.',
-      measured: false,
+      tool: 'ridge correlation, measured in browser',
+      status: matchNow >= MATCH_LIMIT ? 'fail' : 'pass',
+      detail: `Similarity ${matchNow.toFixed(2)} (recoverable at ≥ ${MATCH_LIMIT}; an unrelated print scores ${atk.unrelated.toFixed(2)})`,
+      measured: true,
     },
     {
       id: 'deblur',
       name: 'Deblur attack, then re-match',
-      tool: 'FDeblur-style restore + SourceAFIS',
-      status: fill ? 'pass' : 'fail',
-      detail: fill ? 'Max similarity 3.1, nothing to restore' : 'Max similarity 58.2. Prints recovered, above threshold.',
-      measured: false,
+      tool: 'Richardson–Lucy restore, 40 rounds',
+      status: matchAttacked >= MATCH_LIMIT ? 'fail' : 'pass',
+      detail: fill
+        ? `Similarity ${matchAttacked.toFixed(2)} after attack: nothing to restore`
+        : `Similarity ${matchAttacked.toFixed(2)} after attack: ridge pattern recovered`,
+      measured: true,
+    },
+    {
+      id: 'halo',
+      name: 'Ridges leaking past the mask edge',
+      tool: 'band-pass energy in an 8 px ring',
+      status: !fill ? 'fail' : atk.haloPadded < HALO_LIMIT ? 'pass' : 'fail',
+      detail: fill
+        ? `Ring energy ${atk.haloPadded.toFixed(4)} (limit ${HALO_LIMIT}). A box 12% too tight scores ${atk.haloTight.toFixed(3)}.`
+        : 'No mask box: the whole print is still on the page',
+      measured: true,
     },
     {
       id: 'layers',

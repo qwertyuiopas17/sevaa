@@ -1,9 +1,26 @@
-import { AADHAAR_A, AADHAAR_B, PAN_A, QUERY_NO, VID_A, group4, toBengali } from './synthetic'
+import { AADHAAR_A, AADHAAR_B, AADHAAR_C, PAN_A, PAN_B, QUERY_NO, VID_A, group4, toBengali, toDevanagari } from './synthetic'
 import type { Item, PrintItem, Sample } from './types'
 
 export const TENPRINT_BLOCKS = [78, 420]
 export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little']
 export const cellPos = (block: number, row: number, col: number) => ({ x: 40 + col * 108, y: TENPRINT_BLOCKS[block] + 122 + row * 106 })
+
+// Real, official blank template (Govt of Punjab, published on ngdrs.gov.in, the national registration software also used by Jharkhand).
+// Only the form is real. Every value written onto it below is synthetic. Coordinates are PDF points (612 x 1008).
+const NGDRS_SOURCE = 'https://ngdrs.gov.in/NGDRS_Website/templates/punjab/Sale_Deed_template.pdf'
+
+const fiveFingers = (who: string, y: number, seed: number): PrintItem[] =>
+  FINGERS.map((f, k) => ({
+    kind: 'print',
+    id: `${who}-${k}`,
+    x: 410 + k * 29,
+    y,
+    w: 25,
+    h: 33,
+    seed: seed + k,
+    conf: Number((0.9 + ((k * 5 + seed) % 8) / 100).toFixed(2)),
+    label: `${who === 'p1' ? 'First party' : 'Second party'} · ${f}`,
+  }))
 
 const tenPrintItems = (): Item[] => {
   const items: Item[] = []
@@ -123,6 +140,55 @@ export const SAMPLES: Sample[] = [
         copy: true,
       },
       { kind: 'print', id: 'lti-annex', x: 424, y: 440, w: 72, h: 94, seed: 11, conf: 0.97, label: 'Vendor · L.T.I. (attestation)' },
+    ],
+  },
+  {
+    id: 'ngdrs-1',
+    title: 'NGDRS sale deed, p. 1',
+    subtitle: 'Official government template; synthetic Aadhaar (incl. Hindi numerals), PAN and phone filled in',
+    file: 'Sale_Deed_template.pdf p.1 · ngdrs.gov.in · real blank form',
+    page: { href: '/real/ngdrs_p1.png', w: 612, h: 1008, source: NGDRS_SOURCE },
+    items: [
+      {
+        kind: 'ignored',
+        id: 'mob-seller',
+        x: 372,
+        y: 495,
+        w: 70,
+        h: 13,
+        label: 'mobile no.',
+        reason: 'Phone number, not an identifier: left as is',
+        text: { value: '98300 12345', x: 374, y: 505, size: 9.5 },
+      },
+      { kind: 'aadhaar', id: 'aad-seller', x: 393, y: 528, size: 9.5, text: group4(AADHAAR_A), conf: 0.99, label: 'Aadhaar · seller' },
+      { kind: 'pan', id: 'pan-seller', x: 360, y: 552, size: 9.5, text: PAN_A, conf: 0.99, label: 'PAN · seller' },
+      { kind: 'aadhaar', id: 'aad-identifier', x: 392, y: 638, size: 9.5, text: group4(AADHAAR_C), conf: 0.98, label: 'Aadhaar · identifier' },
+      {
+        kind: 'aadhaar',
+        id: 'aad-buyer',
+        x: 390,
+        y: 730,
+        size: 9.5,
+        text: toDevanagari(group4(AADHAAR_B)),
+        conf: 0.96,
+        label: 'Aadhaar · purchaser',
+        note: 'Written in Hindi numerals, normalised before the checksum',
+      },
+      { kind: 'pan', id: 'pan-buyer', x: 354, y: 758, size: 9.5, text: PAN_B, conf: 0.99, label: 'PAN · purchaser' },
+      { kind: 'vid', id: 'vid-witness', x: 396, y: 852, size: 8.5, text: group4(VID_A), conf: 0.95, label: 'VID · witness', note: 'A VID was written instead of Aadhaar; masked too' },
+    ],
+  },
+  {
+    id: 'ngdrs-4',
+    title: 'NGDRS sale deed, p. 4',
+    subtitle: 'Official template’s own “thumb impression” and “all five fingers” lines, with synthetic prints',
+    file: 'Sale_Deed_template.pdf p.4 · ngdrs.gov.in · real blank form',
+    page: { href: '/real/ngdrs_p4.png', w: 612, h: 1008, source: NGDRS_SOURCE },
+    items: [
+      { kind: 'print', id: 'w1', x: 440, y: 472, w: 34, h: 44, seed: 41, conf: 0.97, label: 'Witness 1 · thumb' },
+      { kind: 'print', id: 'w2', x: 446, y: 519, w: 34, h: 44, seed: 52, conf: 0.95, label: 'Witness 2 · thumb' },
+      ...fiveFingers('p1', 566, 61),
+      ...fiveFingers('p2', 612, 71),
     ],
   },
 ]

@@ -37,10 +37,10 @@ function MaskBlock({ x, y, w, h, label = 'MASKED' }: { x: number; y: number; w: 
   return (
     <g>
       <rect x={x - pad} y={y - pad} width={w + pad * 2} height={h + pad * 2} fill="#1B1A17" rx={2} />
-      <text x={x + w / 2} y={y + h / 2 - 2} textAnchor="middle" fontFamily={MONO} fontSize={Math.min(8.5, w / 7)} fill="#F4EFE6" letterSpacing={1}>
+      <text x={x + w / 2} y={y + h / 2 - 2} textAnchor="middle" fontFamily={MONO} fontSize={Math.min(8.5, w / 9.5)} fill="#F4EFE6" letterSpacing={1}>
         BIOMETRIC
       </text>
-      <text x={x + w / 2} y={y + h / 2 + 9} textAnchor="middle" fontFamily={MONO} fontSize={Math.min(8.5, w / 7)} fill="#F4EFE6" letterSpacing={1}>
+      <text x={x + w / 2} y={y + h / 2 + 9} textAnchor="middle" fontFamily={MONO} fontSize={Math.min(8.5, w / 9.5)} fill="#F4EFE6" letterSpacing={1}>
         {label}
       </text>
     </g>
@@ -53,6 +53,8 @@ export default function DeedCanvas({ sample, layer, stage, method, showBoxes }: 
   const masked = layer === 'after' && si >= stageIndex('mask')
   const boxes = layer === 'after' && showBoxes && si >= stageIndex('detect')
   const scanning = layer === 'after' && stage === 'ocr'
+  const W = sample.page?.w ?? 600
+  const H = sample.page?.h ?? 840
 
   const renderItem = (item: Item) => {
     const copy = 'copy' in item && item.copy ? `url(#copy${uid})` : undefined
@@ -102,19 +104,24 @@ export default function DeedCanvas({ sample, layer, stage, method, showBoxes }: 
     const tag = ignored ? `ignored · ${item.label}` : `${item.label} ${item.conf.toFixed(2)}`
     const tagW = tag.length * 4.6 + 8
     const tagY = b.y - 12 < 2 ? b.y + b.h : b.y - 12
+    const small = b.w < 40 // five-finger rows: tags would overlap, the Findings list carries the labels
     return (
       <g key={`box-${item.id}`} className="anim-fade">
         <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="none" stroke={color} strokeWidth={1.3} strokeDasharray={ignored ? '3 3' : undefined} rx={1.5} />
-        <rect x={b.x} y={tagY} width={tagW} height={11} fill={color} rx={1.5} />
-        <text x={b.x + 4} y={tagY + 8} fontFamily="'IBM Plex Mono', monospace" fontSize={7.6} fill="#FFFFFF">
-          {tag}
-        </text>
+        {!small && (
+          <>
+            <rect x={b.x} y={tagY} width={tagW} height={11} fill={color} rx={1.5} />
+            <text x={b.x + 4} y={tagY + 8} fontFamily="'IBM Plex Mono', monospace" fontSize={7.6} fill="#FFFFFF">
+              {tag}
+            </text>
+          </>
+        )}
       </g>
     )
   }
 
   return (
-    <svg viewBox="0 0 600 840" className="block h-auto w-full" role="img" aria-label={`${sample.title}, ${layer === 'before' ? 'as published' : 'masked public copy'}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`${sample.title}, ${layer === 'before' ? 'as published' : 'masked public copy'}`}>
       <defs>
         <filter id={`blur${uid}`} x="-15%" y="-15%" width="130%" height="130%">
           <feGaussianBlur stdDeviation="2.3" />
@@ -129,15 +136,16 @@ export default function DeedCanvas({ sample, layer, stage, method, showBoxes }: 
           <stop offset="1" stopColor="#2F6B4F" stopOpacity="0.28" />
         </linearGradient>
       </defs>
-      <rect width={600} height={840} fill="#FBF8F1" />
-      <Decor decor={sample.decor} layer="under" uid={uid} />
+      <rect width={W} height={H} fill="#FBF8F1" />
+      {sample.page && <image href={sample.page.href} x={0} y={0} width={W} height={H} />}
+      {sample.decor && <Decor decor={sample.decor} layer="under" uid={uid} />}
       {sample.items.map(renderItem)}
-      <Decor decor={sample.decor} layer="over" uid={uid} />
+      {sample.decor && <Decor decor={sample.decor} layer="over" uid={uid} />}
       {boxes && sample.items.map(renderBox)}
       {scanning && (
         <g className="scanline">
-          <rect x={0} y={-60} width={600} height={60} fill={`url(#scan${uid})`} />
-          <rect x={0} y={0} width={600} height={1.5} fill="#2F6B4F" opacity={0.7} />
+          <rect x={0} y={-60} width={W} height={60} fill={`url(#scan${uid})`} />
+          <rect x={0} y={0} width={W} height={1.5} fill="#2F6B4F" opacity={0.7} />
         </g>
       )}
     </svg>

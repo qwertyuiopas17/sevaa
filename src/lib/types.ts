@@ -48,6 +48,8 @@ export type Sample = {
   title: string
   subtitle: string
   file: string
-  decor: 'conveyance' | 'tenprint' | 'annex'
+  decor?: 'conveyance' | 'tenprint' | 'annex'
+  // a real scanned page used as the background instead of drawn artwork; coordinates are in its units
+  page?: { href: string; w: number; h: number; source: string }
   items: Item[]
 }

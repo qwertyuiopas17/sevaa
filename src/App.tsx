@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Workbench from './components/Workbench'
 import ArchiveBatch from './components/ArchiveBatch'
 import CitizenCheck from './components/CitizenCheck'
 import TestSuite from './components/TestSuite'
+import BankCheck from './components/BankCheck'
+import Tour, { TOUR_KEY, type TourTab } from './components/Tour'
 
 const TABS = [
   { id: 'workbench', label: 'Workbench', hint: 'Mask one document' },
   { id: 'archive', label: 'Archive batch', hint: 'Legacy scans' },
-  { id: 'citizen', label: 'Citizen check', hint: 'Was I exposed?' },
+  { id: 'citizen', label: 'Citizen check', hint: 'Was I exposed? Refund kit' },
+  { id: 'bank', label: 'Bank check', hint: 'Leak-aware withdrawals' },
   { id: 'tests', label: 'Test suite', hint: 'Edge cases' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
@@ -28,6 +31,15 @@ function Mark() {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('workbench')
+  const [touring, setTouring] = useState(false)
+  useEffect(() => {
+    if (!localStorage.getItem(TOUR_KEY)) setTouring(true)
+  }, [])
+  const endTour = useCallback(() => {
+    localStorage.setItem(TOUR_KEY, 'done')
+    setTouring(false)
+  }, [])
+  const tourTab = useCallback((t: TourTab) => setTab(t), [])
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="border-b border-rule">
@@ -39,20 +51,34 @@ export default function App() {
               <p className="mt-1 text-xs text-muted">Biometric leakage control for public deed archives</p>
             </div>
           </div>
-          <span className="rounded-full border border-rule px-3 py-1 font-mono text-[11px] text-muted">Prototype · synthetic documents only</span>
+          <div className="flex items-center gap-3">
+            <span className="rounded-full border border-rule px-3 py-1 font-mono text-[11px] text-muted">Prototype · synthetic documents only</span>
+            <button
+              onClick={() => {
+                setTab('workbench')
+                setTouring(true)
+              }}
+              className="rounded-full border border-ink px-3 py-1 text-xs font-medium hover:bg-ink hover:text-paper"
+            >
+              Tour
+            </button>
+          </div>
         </div>
-        <nav className="mx-auto max-w-7xl overflow-x-auto px-6" role="tablist" aria-label="Sections">
-          <div className="flex gap-6">
+        <nav className="tabs mx-auto max-w-7xl overflow-x-auto overflow-y-hidden px-6" role="tablist" aria-label="Sections" data-tour="tabs">
+          <div className="flex gap-5 pr-10 sm:gap-6 sm:pr-0">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 role="tab"
                 aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
+                onClick={(e) => {
+                  setTab(t.id)
+                  e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+                }}
                 className={`-mb-px shrink-0 border-b-2 pb-3 text-left transition ${tab === t.id ? 'border-ink' : 'border-transparent text-muted hover:text-ink'}`}
               >
                 <span className="block text-sm font-medium">{t.label}</span>
-                <span className="block text-[11px] text-muted">{t.hint}</span>
+                <span className="hidden text-[11px] text-muted sm:block">{t.hint}</span>
               </button>
             ))}
           </div>
@@ -73,14 +99,16 @@ export default function App() {
         )}
         {tab === 'archive' && <ArchiveBatch />}
         {tab === 'citizen' && <CitizenCheck />}
+        {tab === 'bank' && <BankCheck />}
         {tab === 'tests' && <TestSuite />}
       </main>
 
       <footer className="border-t border-rule">
         <div className="mx-auto max-w-7xl px-6 py-6 text-xs leading-relaxed text-muted">
-          Context: I4C advisory to states (Feb 2023) · Maharashtra IGR masking with NIC AI Nibhrit, PDF only, older TIFFs pending (2025) · West Bengal masking notice (Sep 2026). Every name, number and fingerprint shown here is synthetic.
+          Context: I4C advisory to states (Feb 2023) · NIC AI Nibhrit masking: partial in West Bengal (statewide target 2027), not available in Jharkhand (state reports, Sep 2024). Real-form samples use an official blank NGDRS sale-deed template (ngdrs.gov.in). Every name, number and fingerprint shown here is synthetic.
         </div>
       </footer>
+      {touring && <Tour onClose={endTour} setTab={tourTab} />}
     </div>
   )
 }

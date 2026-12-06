@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import AttackPanel from './AttackPanel'
 import DeedCanvas from './DeedCanvas'
 import { SAMPLES } from '../lib/samples'
 import { computeAudit, type CheckStatus } from '../lib/audit'
 import { maskValue } from '../lib/pii'
-import { stageIndex, type Item, type Method, type Stage } from '../lib/types'
+import { stageIndex, type Item, type Method, type PrintItem, type Stage } from '../lib/types'
 
 const STEPS: { stage: Stage; name: string; detail: (m: Method) => string }[] = [
   { stage: 'ocr', name: 'OCR & numeral normalisation', detail: () => 'eng + ben + hin. Bengali and Devanagari numerals mapped to 0–9 before any pattern match.' },
@@ -14,8 +15,13 @@ const STEPS: { stage: Stage; name: string; detail: (m: Method) => string }[] = [
     detail: (m) =>
       m === 'fill' ? 'Opaque fill with 12% padding. Page re-rasterised, hidden layers and metadata stripped.' : 'Gaussian blur, σ 2.3. Shown only as an unsafe baseline for comparison.',
   },
-  { stage: 'audit', name: 'Leakage audit', detail: () => 'Re-detect, NFIQ2, SourceAFIS match, deblur attack, PDF forensics, ID re-scan.' },
+  { stage: 'audit', name: 'Leakage audit', detail: () => 'Measured: match, deblur attack, edge leakage, ID re-scan. Planned: NFIQ2, SourceAFIS, PDF forensics.' },
 ]
+
+const SAMPLE_GROUPS = [
+  ['Synthetic deeds', SAMPLES.filter((s) => !s.page)],
+  ['Real government form, synthetic data', SAMPLES.filter((s) => s.page)],
+] as const
 
 const statusStyle: Record<CheckStatus, string> = {
   pass: 'bg-safe/10 text-safe',
@@ -80,7 +86,7 @@ export default function Workbench() {
           : { kind: i.kind, label: i.label, confidence: i.conf, action: i.kind === 'print' && i.review ? 'masked+review' : 'masked', output: 'text' in i ? maskValue(i.text) : undefined },
       ),
       checks: audit.checks.map(({ name, tool, status, detail, measured }) => ({ name, tool, status, detail, source: measured ? 'computed' : 'illustrative' })),
-      note: 'Synthetic specimen. Image-metric values are illustrative in this prototype.',
+      note: 'Checks with source "computed" were measured in the browser on a synthetic print. "illustrative" checks need the backend.',
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
@@ -91,24 +97,31 @@ export default function Workbench() {
   }
 
   const findings = sample.items
+  const printSeed = sample.items.find((i): i is PrintItem => i.kind === 'print')?.seed ?? 11
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
       <section aria-label="Document" className="min-w-0">
-        <div className="mb-5 grid gap-3 sm:grid-cols-3">
-          {SAMPLES.map((s, n) => (
-            <button
-              key={s.id}
-              onClick={() => pick(s.id)}
-              aria-pressed={s.id === sampleId}
-              className={`group rounded-md border px-4 py-3 text-left transition ${
-                s.id === sampleId ? 'border-ink bg-ink text-paper' : 'border-rule bg-white/50 hover:border-ink/40'
-              }`}
-            >
-              <span className={`font-mono text-[11px] ${s.id === sampleId ? 'text-paper/60' : 'text-muted'}`}>Sample {String(n + 1).padStart(2, '0')}</span>
-              <span className="mt-0.5 block text-sm font-medium">{s.title}</span>
-              <span className={`mt-1 block text-xs leading-snug ${s.id === sampleId ? 'text-paper/70' : 'text-muted'}`}>{s.subtitle}</span>
-            </button>
+        <div data-tour="samples" className="mb-5 space-y-4">
+          {SAMPLE_GROUPS.map(([heading, group]) => (
+            <div key={heading}>
+              <h2 className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">{heading}</h2>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                {group.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => pick(s.id)}
+                    aria-pressed={s.id === sampleId}
+                    className={`rounded-md border px-3 py-2.5 text-left transition sm:px-4 sm:py-3 ${
+                      s.id === sampleId ? 'border-ink bg-ink text-paper' : 'border-rule bg-white/50 hover:border-ink/40'
+                    }`}
+                  >
+                    <span className="block text-sm leading-snug font-medium">{s.title}</span>
+                    <span className={`mt-1 hidden text-xs leading-snug sm:block ${s.id === sampleId ? 'text-paper/70' : 'text-muted'}`}>{s.subtitle}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
 
@@ -120,7 +133,7 @@ export default function Workbench() {
           </label>
         </div>
 
-        <div className="relative mx-auto max-w-[680px] overflow-hidden rounded-sm border border-rule bg-white shadow-[0_1px_0_#d9d1c3,0_18px_40px_-24px_rgba(27,26,23,0.45)]">
+        <div data-tour="viewer" className="relative mx-auto max-w-[680px] overflow-hidden rounded-sm border border-rule bg-white shadow-[0_1px_0_#d9d1c3,0_18px_40px_-24px_rgba(27,26,23,0.45)]">
           <DeedCanvas sample={sample} layer="before" stage={stage} method={method} showBoxes={false} />
           <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
             <DeedCanvas sample={sample} layer="after" stage={stage} method={method} showBoxes={showBoxes} />
@@ -149,7 +162,7 @@ export default function Workbench() {
       </section>
 
       <aside className="flex flex-col gap-6">
-        <div className="rounded-md border border-rule bg-white/60 p-5">
+        <div data-tour="pipeline" className="rounded-md border border-rule bg-white/60 p-5">
           <h2 className="font-display text-2xl leading-none">Pipeline</h2>
           <fieldset className="mt-4">
             <legend className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">Masking method</legend>
@@ -172,6 +185,8 @@ export default function Workbench() {
             </div>
           </fieldset>
           <button
+            data-tour="run"
+            data-stage={stage}
             onClick={run}
             disabled={running}
             className="mt-4 w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition hover:bg-ink/90 disabled:cursor-wait disabled:opacity-60"
@@ -238,7 +253,7 @@ export default function Workbench() {
         )}
 
         {si >= stageIndex('audit') && (
-          <div className="rounded-md border border-rule bg-white/60 p-5">
+          <div data-tour={stage === 'done' ? 'audit' : undefined} className="rounded-md border border-rule bg-white/60 p-5">
             <div className="flex items-baseline justify-between">
               <h2 className="font-display text-2xl leading-none">Leakage audit</h2>
               {stage === 'done' && (
@@ -273,7 +288,7 @@ export default function Workbench() {
                   </p>
                 )}
                 <p className="mt-4 text-[11px] leading-relaxed text-muted">
-                  Checks marked LIVE run in your browser. Image metrics are illustrative here; the backend computes them with NFIQ2 and SourceAFIS.
+                  Checks marked LIVE are measured in your browser on a synthetic print. The rest are illustrative until the backend runs the detector, NFIQ2 and SourceAFIS.
                 </p>
                 <button onClick={downloadAudit} className="mt-3 text-sm font-medium underline decoration-rule underline-offset-4 hover:decoration-ink">
                   Download audit report (JSON)
@@ -282,6 +297,8 @@ export default function Workbench() {
             )}
           </div>
         )}
+
+        {stage === 'done' && <AttackPanel seed={printSeed} />}
       </aside>
     </div>
   )

@@ -12,7 +12,7 @@ export default function TestSuite() {
     setResults({})
     setRunning(true)
     let i = 0
-    const next = () => {
+    const next = async () => {
       const t = runnable[i]
       if (!t) {
         setRunning(false)
@@ -20,7 +20,7 @@ export default function TestSuite() {
       }
       let r: Result
       try {
-        r = t.run!()
+        r = await t.run!()
       } catch (e) {
         r = { pass: false, detail: String(e) }
       }
@@ -42,7 +42,7 @@ export default function TestSuite() {
         <div className="max-w-2xl">
           <h2 className="font-display text-4xl leading-tight">Test suite</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Identifier and citizen-check tests run here against the same code the workbench uses. Image tests need the detection model and run on the backend with the synthetic deed set.
+            Identifier, attack, bank and refund tests run here against the same code the app uses. Detector tests need the detection model and run on the backend with the synthetic deed set.
           </p>
         </div>
         <div className="flex items-center gap-4">

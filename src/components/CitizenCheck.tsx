@@ -1,5 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { createLimiter } from '../lib/rateLimit'
+import { verifyCert } from '../lib/refund'
+import RefundKit from './RefundKit'
 
 type Lang = 'en' | 'bn' | 'hi'
 type Rec = { exposed: boolean; from?: string; to?: string }
@@ -53,6 +55,40 @@ const T: Record<Lang, { exposedTitle: string; exposedBody: (d: string, f: string
 }
 
 type Step = 'lookup' | 'otp' | 'result'
+
+// What a bank officer does with a certificate: ask the registry whether the code matches its own record.
+function VerifyBox() {
+  const [deed, setDeed] = useState('')
+  const [code, setCode] = useState('')
+  const [state, setState] = useState<'idle' | 'valid' | 'invalid'>('idle')
+  async function check(e: FormEvent) {
+    e.preventDefault()
+    const rec = DB[deed.trim().toUpperCase()]
+    setState(rec?.exposed && (await verifyCert(deed.trim().toUpperCase(), rec.from!, rec.to!, code)) ? 'valid' : 'invalid')
+  }
+  const input = 'mt-1 w-full rounded-md border border-rule bg-white px-3 py-2 font-mono text-sm outline-none focus:border-ink'
+  return (
+    <form onSubmit={check} className="mt-8 rounded-md border border-rule bg-white/60 p-4">
+      <p className="text-xs font-medium tracking-wide text-muted uppercase">For banks: verify a certificate</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="text-sm">
+          Deed / year
+          <input value={deed} onChange={(e) => { setDeed(e.target.value); setState('idle') }} placeholder="I-1603-04182/2019" className={input} />
+        </label>
+        <label className="text-sm">
+          Code
+          <input value={code} onChange={(e) => { setCode(e.target.value); setState('idle') }} placeholder="XXXX-XXXX-XXXX-XXXX" className={input} />
+        </label>
+        <button className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90">Verify</button>
+      </div>
+      {state !== 'idle' && (
+        <p className={`mt-2 text-sm font-medium ${state === 'valid' ? 'text-safe' : 'text-seal'}`} aria-live="polite">
+          {state === 'valid' ? 'Genuine: matches the registry record.' : 'Not genuine: code does not match this deed.'}
+        </p>
+      )}
+    </form>
+  )
+}
 
 export default function CitizenCheck() {
   const limiter = useMemo(() => createLimiter(5, 10 * 60 * 1000), [])
@@ -117,9 +153,10 @@ export default function CitizenCheck() {
           </p>
         </div>
         <p className="mt-6 font-mono text-[11px] text-muted">Demo deeds: I-1603-04182/2019 · I-1603-05517/2021 · I-1603-01120/2026</p>
+        <VerifyBox />
       </div>
 
-      <div className="rounded-md border border-rule bg-white/60 p-6">
+      <div data-tour="citizen" className="self-start rounded-md border border-rule bg-white/60 p-6">
         {step === 'lookup' && (
           <form onSubmit={lookup} className="space-y-4">
             <div className="grid grid-cols-[1fr_110px] gap-3">
@@ -193,6 +230,7 @@ export default function CitizenCheck() {
                     </li>
                   ))}
                 </ol>
+                <RefundKit deed={key} from={rec.from!} to={rec.to!} lang={lang} />
               </>
             )}
             <button
